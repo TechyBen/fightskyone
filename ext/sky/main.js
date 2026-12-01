@@ -25,13 +25,16 @@ import { Player } from './flight.js';
 import { Combat } from './combat.js';
 import { Hud } from './hud.js';
 import { Audio } from './audio.js';
+import { Sortie } from './sortie.js';
 import { loadFollows, listen, demoFeed, avatarColour, xrpc } from './feed.js';
 
 const q = new URLSearchParams(location.search);
 const PX = +q.get('px') || 240;
 const FPS = +q.get('fps') || 30;
 const MINS = +q.get('mins') || 12;
-const DEMO = q.get('demo') === '1';
+// sortie=demo: a local mock-up of the group game (made-up players).
+const SORTIE = q.get('sortie') === 'demo';
+const DEMO = q.get('demo') === '1' || SORTIE;
 const ME = (q.get('me') || '').trim();
 const JETS = DEMO || (q.get('jets') === '1' && !!ME);
 const PARENT = q.get('parent') || 'https://bsky.app';
@@ -145,7 +148,14 @@ setSky(skyIndex);
 
 // ---------------------------------------------------------------- feed
 let status = DEMO ? 'demo posts' : JETS ? 'finding who you follow…' : 'sign in to bsky.app (or set a handle in the popup) for jets';
-if (DEMO) {
+let sortie = null;
+if (SORTIE) {
+  const d = demoFeed(() => {});
+  people = d.people;
+  traffic.setPeople(d.people, d.colours);
+  status = 'sortie demo';
+  sortie = new Sortie({ scene, camera, player, traffic, combat, particles, hud, audio, people, colours: d.colours });
+} else if (DEMO) {
   const d = demoFeed(p => traffic.arrive(p));
   people = d.people;
   traffic.setPeople(d.people, d.colours);
@@ -217,12 +227,13 @@ addEventListener('message', e => {
 });
 
 addEventListener('keydown', e => {
-  if (!fly) return;
+  if (!fly || e.target.closest?.('input, textarea')) return;
   audio.start();   // a gesture: sound may start
   if (e.code === 'Escape') { e.preventDefault(); if (hud.card) hud.closeCard(); else leave(); return; }
   if (e.code === 'Enter') { e.preventDefault(); openCard(); return; }
   if (e.code === 'KeyC') { hud.closeCard(); return; }
-  if (e.code === 'Space') { e.preventDefault(); combat.fire(); return; }
+  if (sortie && e.code === 'KeyT') { sortie.tag(); return; }
+  if (e.code === 'Space') { e.preventDefault(); if (sortie) sortie.fire(); else combat.fire(); return; }
   if (e.code === 'Tab') { e.preventDefault(); combat.cycle(); return; }
   if (KEYS.has(e.code)) { player.keys.add(e.code); e.preventDefault(); }
 }, true);
@@ -233,13 +244,13 @@ addEventListener('pointermove', e => {
   hud.mouse.x = e.clientX;
   hud.mouse.y = e.clientY;
   player.aim.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-  if (fly) player.aimOn = true;
+  if (fly) player.aimOn = !e.target.closest?.('#sortie');
 });
 addEventListener('pointerdown', e => {
   if (fly) audio.start();
-  if (!fly || e.button !== 0 || e.target.closest?.('.card')) return;
+  if (!fly || e.button !== 0 || e.target.closest?.('.card, #sortie')) return;
   player.aimOn = true;
-  combat.fire();
+  if (sortie) sortie.fire(); else combat.fire();
 });
 // The cursor left the window: fly straight on.
 document.addEventListener('pointerleave', () => { player.aimOn = false; });
@@ -277,6 +288,7 @@ function frame(nowMs) {
   const pc = player.craft;
   audio.update(dt, { throttle: player.throttle, speed: pc.speed, turn: pc.turn, bank: pc.bank, inside: clouds.inside, camera, jets: traffic.jets });
   combat.update(dt, fly);
+  sortie?.update(dt, fly);
   clouds.update(dt, camera.position);
   land.update(camera.position);
   particles.flush();
@@ -294,7 +306,7 @@ function frame(nowMs) {
   renderer.render(scene, camera);
   post.composite(camera, U.uSunDir.value);
 
-  hud.status = fly ? `${traffic.jets.length} jets · ${status} · point to lock · click to fire · W/S throttle · Tab next · Esc back` : '';
+  hud.status = sortie && fly ? 'Sortie demo · T tag · fly within 3 km to lock · click to post a missile · missile on you? reply to its post · W/S throttle · Esc back' : fly ? `${traffic.jets.length} jets · ${status} · point to lock · click to fire · W/S throttle · Tab next · Esc back` : '';
   hud.draw({ camera, player, traffic, combat, people, fly });
 }
 requestAnimationFrame(frame);
@@ -303,4 +315,4 @@ if (q.get('fly') === '1') setFly(true);
 if (EMBEDDED) parent.postMessage({ type: 'fightsky:ready' }, PARENT);
 
 // For testing from the devtools console.
-window.fightsky = { audio, forestAt, THREE, U, scene, camera, renderer, player, traffic, combat, clouds, land, hud, particles, heightAt, setFly, setSky: i => setSky(skyIndex = i), status: () => status };
+window.fightsky = { sortie, audio, forestAt, THREE, U, scene, camera, renderer, player, traffic, combat, clouds, land, hud, particles, heightAt, setFly, setSky: i => setSky(skyIndex = i), status: () => status };

@@ -13,7 +13,7 @@ const LOCK_RANGE = 7000, KEEP_RANGE = 9500;
 const LOCK_TIME = 0.5;
 const MAX_MISSILES = 3;
 
-function missileGeometry() {
+export function missileGeometry() {
   const g = new THREE.CylinderGeometry(0.18, 0.18, 3.4, 6, 1).rotateX(Math.PI / 2).toNonIndexed();
   const fins = new THREE.BoxGeometry(1.0, 0.06, 0.5).translate(0, 0, -1.4).toNonIndexed();
   const fins2 = new THREE.BoxGeometry(0.06, 1.0, 0.5).translate(0, 0, -1.4).toNonIndexed();
@@ -50,6 +50,8 @@ export class Combat {
     this.cooldown = 0;
     this.side = 1;
     this.ray = new THREE.Raycaster();
+    // Which jets may be locked (j, distance) => bool; sortie mode narrows it.
+    this.canLock = () => true;
   }
 
   // Angle between the aim ray (camera through the cursor) and a jet, and its range.
@@ -68,7 +70,7 @@ export class Combat {
   cycle() {
     const dir = this.aimRay();
     const list = this.traffic.jets.map(j => ({ j, ...this.aimed(j, dir) }))
-      .filter(x => x.d < LOCK_RANGE && x.ang < KEEP_CONE).sort((a, b) => a.ang - b.ang);
+      .filter(x => x.d < LOCK_RANGE && x.ang < KEEP_CONE && this.canLock(x.j, x.d)).sort((a, b) => a.ang - b.ang);
     if (!list.length) return;
     const i = list.findIndex(x => x.j === this.locked);
     this.locked = list[(i + 1) % list.length].j;
@@ -103,13 +105,13 @@ export class Combat {
       // Keep a lock while the jet stays roughly ahead and in range.
       if (this.locked) {
         const a = this.aimed(this.locked, dir);
-        if (a.ang > KEEP_CONE || a.d > KEEP_RANGE) { this.lostT += dt; if (this.lostT > 1) { this.locked = null; this.audio.lost(); } } else this.lostT = 0;
+        if (a.ang > KEEP_CONE || a.d > KEEP_RANGE || !this.canLock(this.locked, a.d)) { this.lostT += dt; if (this.lostT > 1) { this.locked = null; this.audio.lost(); } } else this.lostT = 0;
       }
       // A new candidate: the jet nearest the cursor within the cone.
       let best = null, ba = LOCK_CONE;
       for (const j of jets) {
         const a = this.aimed(j, dir);
-        if (a.d < LOCK_RANGE && a.ang < ba) { ba = a.ang; best = j; }
+        if (a.d < LOCK_RANGE && a.ang < ba && this.canLock(j, a.d)) { ba = a.ang; best = j; }
       }
       if (best && best !== this.locked) {
         if (best !== this.candidate) { this.candidate = best; this.lockT = 0; this.audio.lockTick(); }

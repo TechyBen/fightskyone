@@ -70,6 +70,7 @@ export class Traffic {
     this.colours = {};
     this.nextLaunch = 0;
     this.time = 0;
+    this.stay = STAY;
   }
 
   setPeople(people, colours = {}) {
@@ -177,7 +178,7 @@ export class Traffic {
       const j = this.jets[i], c = j.craft;
       const far = c.pos.distanceTo(pPos);
       if (far > GONE) { this.jets.splice(i, 1); continue; }
-      if (j.state === 'roam' && t - j.since > STAY && far > 2500) this.leave(j);
+      if (j.state === 'roam' && t - j.since > this.stay && far > 2500) this.leave(j);
       if (j.state === 'roam' && c.pos.distanceTo(j.wp) < 700) this.pickWaypoint(j, player);
       // Keep clear of the ground: pull up hard when low.
       const ground = Math.max(heightAt(c.pos.x + c.fwd.x * 800, c.pos.z + c.fwd.z * 800), heightAt(c.pos.x, c.pos.z), 0);

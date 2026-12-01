@@ -129,6 +129,14 @@ export class Hud {
       g.strokeStyle = isLock ? AMBER : isCand ? GREEN : j.post.read ? 'rgba(160, 200, 255, .6)' : DIM;
       g.lineWidth = isLock ? 2 : 1.5;
       corners(g, s.x, s.y, size);
+      if (this.tagged?.has(j) && !isLock) {
+        g.strokeStyle = AMBER;
+        g.beginPath(); g.moveTo(s.x, s.y - size - 9); g.lineTo(s.x + 6, s.y - size - 3); g.lineTo(s.x, s.y - size + 3); g.lineTo(s.x - 6, s.y - size - 3); g.closePath(); g.stroke();
+        g.fillStyle = AMBER;
+        g.textAlign = 'center';
+        g.fillText(`@${(people[j.post.did] || [j.post.did])[0]} · ${(d / 1000).toFixed(1)} km`, s.x, s.y - size - 14);
+        g.textAlign = 'left';
+      }
       if (isLock) {
         g.beginPath(); g.arc(s.x, s.y, 4, 0, Math.PI * 2); g.stroke();
         g.fillStyle = AMBER;
